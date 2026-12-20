@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Dark-Building Automation Myth · FacilityAtlas Open Study</title>
+  <meta name="description" content="Building-level simulation across 10 FacilityAtlas workflow packs (78 steps) testing whether lights-out dark factories actually unlock HVAC/lighting credits.">
+  <meta property="og:title" content="The Dark-Building Automation Myth">
+  <meta property="og:description" content="0 of 10 real facilities achieve zero-operator dark mode. Compare Human vs. Hybrid vs. Attempted Dark unit costs.">
+  <meta property="og:image" content="og-card.png">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker">Facility Economics · 10 Building Packs · 78 Workflow Steps</div>
+      <h1>Almost no building can actually turn off the lights</h1>
+      <p class="thesis">Single-robot paybacks assume lights-out savings follow the first cell. Modeling <b>building-level workflows</b> across 10 real FacilityAtlas packs shows the opposite: even one human-only or exception-handling step forces comfort HVAC, task lighting, and safety systems to stay on — wiping out the entire dark-mode credit.</p>
+    </section>
+
+    <div class="kpis" id="hero-kpis"></div>
+
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card">
+        <div class="sec-h">
+          <h3 style="margin:0">Unit cost index (Human = 100)</h3>
+          <span class="small">Lower is cheaper · hover for $/unit</span>
+        </div>
+        <div class="legend" id="leg-cost"></div>
+        <div id="chart-cost"></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-h">
+          <h3 style="margin:0">The lights-out readiness cliff</h3>
+          <span class="small">Steps commercially viable (TRL ≥ 7) vs. blocked</span>
+        </div>
+        <div class="legend" id="leg-trl"></div>
+        <div id="chart-trl"></div>
+      </div>
+    </div>
+
+    <div class="callout terra" style="margin-top:18px;max-width:none">
+      <b>Parcel cross-dock paradox:</b> At US baseline wages ($17.44/hr) and TRL ≥ 7 viability, <b>Best Hybrid (Cobot)</b> costs <b>$0.29/parcel</b> — beating both Human ($0.53) and Attempted Dark ($0.39) while keeping 2.26 residual FTEs and unlocking <b>$0</b> of its $112,000/yr HVAC/lighting credit. Even assuming 0-operator robots at TRL ≥ 6, 8 of 10 buildings stay lit.
+    </div>
+
+    <section style="margin-top:24px">
+      <div class="sec-h">
+        <h2 style="margin:0">All 10 audited facilities</h2>
+        <span class="small">Click any facility to test wages, rent, TRL gates, and the dark-mode cliff</span>
+        <a class="btn" href="calculator.html">Open cliff calculator →</a>
+      </div>
+      <div class="tbl" style="margin-top:10px">
+        <table id="tbl-buildings"></table>
+      </div>
+    </section>
+
+    <div class="callout teal" style="margin-top:20px;max-width:none">
+      <b>Scope boundary:</b> This study evaluates <b>building-level facility workflows &amp; lights-out HVAC/lighting credits</b> across full sequences of steps (including batch sanitation and restocking), distinct from single-robot TCO. Every FacilityAtlas robot option includes 0.10–0.50 human FTE for jams, QA, and exception recovery.
+    </div>
+  </main>
+  <footer><div class="in"></div></footer>
+
+  <script type="module">
+    import { COL, fmt, renderChrome, svg, text, scale, hover, clear } from './js/kit.js';
+    import { summarizePortfolio } from './js/model.js';
+
+    renderChrome({
+      brandMain: 'Dark-Building Myth',
+      brandSub: 'FacilityAtlas',
+      repo: 'https://github.com/sanh2o/dark-building-automation-myth',
+      tabs: [['home', 'index.html', 'Overview'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'home',
+      footerHtml: '<span>Data: 10 FacilityAtlas workflow packs (78 steps, US baseline _shared.json)</span><span><a href="methods.html">Methods &amp; sources</a> · MIT License</span>',
+    });
+
+    const data = await (await fetch('./data/buildings.json')).json();
+    const port = summarizePortfolio(data, {});
+
+    const shortName = (r) => r.name
+      .replace(' (Industrial Benchmark)', '')
+      .replace(' (Sorting, Wash/Dry & Folding)', '')
+      .replace(' (Everyday Residential)', '')
+      .replace(' (Barista)', '')
+      .replace(' & Nightlife Bar', '')
+      .replace(' & Assisted Living', '')
+      .replace(' & Barbering', '')
+      .replace('Commercial ', '')
+      .replace('Specialty ', '')
+      .replace('Warehouse Fulfillment', 'Warehouse')
+      .replace('Fresh produce packhouse', 'Fresh produce');
+
+    document.getElementById('hero-kpis').innerHTML = `
+      <div class="kpi bad"><b>${port.darkUnlockedCount} / ${port.buildingCount}</b><span>Buildings achieve true dark (0 FTE)</span></div>
+      <div class="kpi warn"><b>${port.viableSteps} / ${port.totalSteps}</b><span>Robot-viable steps (TRL ≥ 7 · ${fmt.n((port.viableSteps / port.totalSteps) * 100, 0)}%)</span></div>
+      <div class="kpi bad"><b>${fmt.usd(port.unlockedCreditTotal)} / ${fmt.usd(port.potentialCreditTotal / 1000, 0)}k</b><span>HVAC/lighting credit unlocked / yr</span></div>
+      <div class="kpi good"><b>${fmt.n(port.avgHybridSavingsPct * 100, 0)}% vs ${fmt.n(port.avgDarkSavingsPct * 100, 0)}%</b><span>Avg savings: Hybrid vs Dark</span></div>
+    `;
+
+    // Legend 1
+    document.getElementById('leg-cost').innerHTML = `
+      <span><i style="background:${COL.line2}"></i>Human (100)</span>
+      <span><i style="background:${COL.teal}"></i>Hybrid (Cobot)</span>
+      <span><i style="background:${COL.terra}"></i>Attempted Dark</span>
+      <span class="small">*Hybrid beats Dark</span>
+    `;
+
+    // Chart 1: Grouped unit cost index (Human = 100)
+    (() => {
+      const host = clear(document.getElementById('chart-cost'));
+      const rows = port.results;
+      const W = 560, left = 132, right = 68, rowH = 30, top = 10, H = top + rows.length * rowH + 22;
+      const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
+      const x = scale(0, 105, left, W - right);
+
+      for (const tick of [0, 25, 50, 75, 100]) {
+        svg('line', { x1: x(tick), x2: x(tick), y1: top, y2: top + rows.length * rowH, stroke: tick === 100 ? COL.line2 : COL.line, 'stroke-dasharray': tick === 100 ? '4 2' : '2 3' }, s);
+        text(s, x(tick), H - 5, String(tick), { 'text-anchor': 'middle', class: 'lbl', fill: COL.muted });
+      }
+
+      rows.forEach((r, i) => {
+        const y = top + i * rowH;
+        const hIdx = 100;
+        const yIdx = (r.hybrid.costPerUnit / r.human.costPerUnit) * 100;
+        const dIdx = (r.dark.costPerUnit / r.human.costPerUnit) * 100;
+
+        text(s, left - 8, y + 18, shortName(r), { 'text-anchor': 'end' });
+        const bH = svg('rect', { x: left, y: y + 4, width: Math.max(2, x(hIdx) - left), height: 6, rx: 2, fill: COL.line2, opacity: 0.55 }, s);
+        const bY = svg('rect', { x: left, y: y + 11, width: Math.max(2, x(yIdx) - left), height: 7, rx: 2, fill: COL.teal }, s);
+        const bD = svg('rect', { x: left, y: y + 19, width: Math.max(2, x(dIdx) - left), height: 7, rx: 2, fill: COL.terra }, s);
+
+        const tipHtml = () => `<b>${r.name}</b><br>`
+          + `Human: ${fmt.usd(r.human.costPerUnit, 2)}/${r.unit} (${fmt.n(r.human.bottleneckRatePerHr)}/hr)<br>`
+          + `Hybrid: ${fmt.usd(r.hybrid.costPerUnit, 2)}/${r.unit} (${fmt.n(yIdx, 0)} idx)<br>`
+          + `Dark: ${fmt.usd(r.dark.costPerUnit, 2)}/${r.unit} (${fmt.n(dIdx, 0)} idx · ${fmt.n(r.dark.totalOperators, 2)} FTE)<br>`
+          + `HVAC credit: ${fmt.usd(r.dark.darkHvacCredit)} / ${fmt.usd(r.dark.potentialHvacCredit)}`;
+        [bH, bY, bD].forEach((el) => hover(el, tipHtml));
+
+        const beatHybrid = r.hybrid.costPerUnit < r.dark.costPerUnit;
+        const lbl = beatHybrid ? `${fmt.n(yIdx, 0)}/${fmt.n(dIdx, 0)}*` : `${fmt.n(dIdx, 0)}`;
+        text(s, x(Math.max(yIdx, dIdx)) + 5, y + 20, lbl, { class: 'lbl', fill: beatHybrid ? COL.teal : COL.terra });
+      });
+      host.appendChild(s);
+    })();
+
+    // Legend 2
+    document.getElementById('leg-trl').innerHTML = `
+      <span><i style="background:${COL.sage}"></i>Robot-viable (TRL ≥ 7)</span>
+      <span><i style="background:${COL.ochre}"></i>Blocked step (TRL &lt; 7)</span>
+    `;
+
+    // Chart 2: Stacked % viable steps + residual FTE label
+    (() => {
+      const host = clear(document.getElementById('chart-trl'));
+      const rows = port.results;
+      const W = 560, left = 132, right = 116, rowH = 30, top = 10, H = top + rows.length * rowH + 22;
+      const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
+      const x = scale(0, 100, left, W - right);
+
+      for (const tick of [0, 25, 50, 75, 100]) {
+        svg('line', { x1: x(tick), x2: x(tick), y1: top, y2: top + rows.length * rowH, stroke: COL.line, 'stroke-dasharray': '2 3' }, s);
+        text(s, x(tick), H - 5, `${tick}%`, { 'text-anchor': 'middle', class: 'lbl', fill: COL.muted });
+      }
+
+      rows.forEach((r, i) => {
+        const y = top + i * rowH;
+        const pctV = (r.dark.viableRobotSteps / r.stepCount) * 100;
+        const pctB = 100 - pctV;
+        text(s, left - 8, y + 18, shortName(r), { 'text-anchor': 'end' });
+        const bV = pctV > 0 ? svg('rect', { x: left, y: y + 6, width: Math.max(2, x(pctV) - left), height: 16, rx: 2, fill: COL.sage }, s) : null;
+        const bB = pctB > 0 ? svg('rect', { x: x(pctV), y: y + 6, width: Math.max(2, x(100) - x(pctV)), height: 16, rx: 2, fill: COL.ochre }, s) : null;
+        text(s, W - right + 6, y + 18, `${r.dark.viableRobotSteps}/${r.stepCount} · ${fmt.n(r.dark.totalOperators, 1)} FTE`, { class: 'lbl', fill: COL.terra });
+
+        const tipHtml = () => `<b>${r.name}</b><br>`
+          + `Viable robot steps (TRL ≥ 7): ${r.dark.viableRobotSteps} / ${r.stepCount}<br>`
+          + `Blocked steps (TRL &lt; 7): ${r.dark.blockedRobotSteps}<br>`
+          + `Residual Dark operators: ${fmt.n(r.dark.totalOperators, 2)} FTE<br>`
+          + `Status: <b>LIT — $0 dark HVAC credit</b>`;
+        if (bV) hover(bV, tipHtml);
+        if (bB) hover(bB, tipHtml);
+      });
+      host.appendChild(s);
+    })();
+
+    // Table
+    document.getElementById('tbl-buildings').innerHTML = `<thead><tr>
+      <th>Facility</th>
+      <th class="n">Area (m²)</th>
+      <th class="n">TRL ≥ 7</th>
+      <th class="n">Human / u</th>
+      <th class="n">Hybrid / u</th>
+      <th class="n">Dark / u</th>
+      <th class="n">Dark FTE</th>
+      <th class="n">Potential HVAC credit</th>
+      <th>Status</th>
+    </tr></thead><tbody>${port.results.map((r) => `<tr>
+      <td><a href="calculator.html?b=${r.id}"><b>${shortName(r)}</b></a><br><span class="small">${r.unit} · ${fmt.n(r.dark.bottleneckRatePerHr, 0)}/hr bn</span></td>
+      <td class="n">${fmt.n(r.areaM2)}</td>
+      <td class="n">${r.dark.viableRobotSteps}/${r.stepCount}</td>
+      <td class="n">${fmt.usd(r.human.costPerUnit, 2)}</td>
+      <td class="n"><b>${fmt.usd(r.hybrid.costPerUnit, 2)}</b></td>
+      <td class="n">${fmt.usd(r.dark.costPerUnit, 2)}</td>
+      <td class="n">${fmt.n(r.dark.totalOperators, 2)}</td>
+      <td class="n">${fmt.usd(r.dark.potentialHvacCredit)}</td>
+      <td><span class="chip bad">LIT · $0</span></td>
+    </tr>`).join('')}</tbody>`;
+  </script>
+</body>
+</html>

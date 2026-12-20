@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Methods &amp; Sources · Dark-Building Automation Myth</title>
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap doc">
+    <section class="hero">
+      <div class="kicker">Methodology &amp; Data Provenance</div>
+      <h1>Building-level workflow &amp; lights-out HVAC credit model</h1>
+      <p class="thesis">Transparent formulas, baseline assumptions, and exact source packs for all 10 buildings (78 workflow steps) modeled in this open study.</p>
+    </section>
+
+    <div class="callout teal">
+      <b>Distinct scope:</b> This study evaluates <b>building-level facility workflows &amp; lights-out HVAC/lighting credits</b> across every required process step — distinct from single-robot TCO calculators that evaluate one isolated station.
+    </div>
+
+    <h2>1. Core equations</h2>
+    <div class="eq">Bottleneck throughput (units/hr):
+  R_bn = min(step.rate) over all active flow steps (excluding batch overhead)
+
+Annual output capacity (units/yr):
+  Q_yr = R_bn × shifts × hours_per_shift × days_per_year
+
+Total active operators (FTE):
+  FTE_direct = Σ step.operators   (robot ops scaled by exceptionScale; human/hybrid unscaled)
+  FTE_total  = FTE_direct × (1 + supervision_ratio) + N_robot_steps × tech_per_robot × exceptionScale
+
+Annual cost components ($/yr):
+  C_cap    = Σ [ capex × (1 + integ_frac) × CRF(r, life) + capex × maint_frac ]
+  C_labor  = (FTE_direct + FTE_sup) × wage × burden × H_yr + FTE_tech × tech_wage × burden × H_yr
+  C_energy = (Σ step.kW) × $/kWh × H_yr
+  C_rent   = building_area_m2 × rent_per_m2_yr
+
+Strict binary Dark-Mode HVAC / Lighting Credit:
+  Credit   = (FTE_total === 0) ? (building_area_m2 × hvac_credit_per_m2_yr) : 0
+  C_net    = C_cap + C_labor + C_energy + C_rent − Credit
+  UnitCost = C_net / Q_yr</div>
+
+    <h2>2. Amdahl’s Law of Physical Dexterity</h2>
+    <p>When a fraction <code>a</code> of building steps converts from human to robot (ordered from highest TRL down to lowest), overall throughput remains bounded by the remaining human share <code>(1 − a)</code>:</p>
+    <div class="eq">Speedup(a) = 1 / ((1 − a) + a / S_max)</div>
+    <p>Because HVAC, lighting, restrooms, egress safety, and shift staffing are shared building systems, the dark-mode credit stays strictly at <code>$0</code> across the entire curve until <code>a = 100%</code> <em>and</em> residual robot operators equal zero.</p>
+
+    <h2>3. Baseline parameters (FacilityAtlas <code>_shared.json</code>)</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Parameter</th><th class="n">Default</th><th>Basis</th></tr></thead>
+        <tbody>
+          <tr><td>Direct wage (US)</td><td class="n">$17.44/hr</td><td><span class="kind sourced">sourced</span> BLS SOC 53-7064 median via O*NET</td></tr>
+          <tr><td>Payroll burden multiplier</td><td class="n">1.30×</td><td><span class="kind ours">estimate</span> Taxes, benefits, workers’ comp</td></tr>
+          <tr><td>Technician wage</td><td class="n">$36.00/hr</td><td><span class="kind ours">estimate</span> Robotics / controls maintenance</td></tr>
+          <tr><td>Electricity price</td><td class="n">$0.12/kWh</td><td><span class="kind ours">estimate</span> Industrial / commercial US baseline</td></tr>
+          <tr><td>Floor rent</td><td class="n">$110/m²·yr</td><td><span class="kind ours">estimate</span> Facility shell baseline</td></tr>
+          <tr><td>Dark-mode HVAC + lighting credit</td><td class="n">$28/m²·yr</td><td><span class="kind ours">estimate</span> Editable comfort HVAC + task lighting offset</td></tr>
+          <tr><td>Discount rate / equipment life</td><td class="n">12% · 10/8/7 yr</td><td><span class="kind ours">estimate</span> Human / Hybrid / Robot CRF life</td></tr>
+          <tr><td>Range normalization</td><td class="n">Mid (index 1)</td><td><code>[low, mid, high]</code> arrays use mid; ranges stored in JSON</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>4. Source building packs (10 packs, 78 steps)</h2>
+    <div class="tbl"><table id="tbl-packs"></table></div>
+
+    <h2>5. Key limitations</h2>
+    <ul>
+      <li><b>Pooled single-line throughput:</b> Stations are modeled as a serial workflow using <code>min(step.rate)</code>; parallel multi-line balancing would increase output capacity but requires proportional capital and operator headcount.</li>
+      <li><b>Batch overhead steps:</b> Three steps without hourly flow rates (<code>sanitation</code>, <code>milk_bean_hopper_restocking_</code>, <code>close_down_grill_scraping_fl</code>) are excluded from <code>min(rate)</code> but their operators, capex, and power are included.</li>
+      <li><b>Cold-zone refrigeration:</b> Chilled facilities (<code>fresh_produce</code>, <code>ra_restaurant_kitchen</code>) still require refrigeration energy even if comfort lighting/HVAC turned off.</li>
+    </ul>
+
+    <h2>6. Reproduce locally</h2>
+    <div class="eq">python3 scripts/build_data.py
+node --test tests/model.test.mjs
+python3 scripts/qa_domain.py
+node scripts/results.mjs</div>
+    <p class="small">MIT License · Open calculation study built from offline FacilityAtlas workflow packs.</p>
+  </main>
+  <footer><div class="in"></div></footer>
+
+  <script type="module">
+    import { fmt, renderChrome } from './js/kit.js';
+
+    renderChrome({
+      brandMain: 'Dark-Building Myth',
+      brandSub: 'FacilityAtlas',
+      repo: 'https://github.com/sanh2o/dark-building-automation-myth',
+      tabs: [['home', 'index.html', 'Overview'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'meth',
+      footerHtml: '<span>Data: 10 FacilityAtlas packs + _shared.json</span><span>MIT License</span>',
+    });
+
+    const data = await (await fetch('./data/buildings.json')).json();
+    document.getElementById('tbl-packs').innerHTML = `<thead><tr>
+      <th>Pack ID</th><th>Building</th><th class="n">Area (m²)</th><th class="n">Hours/yr</th><th class="n">Steps</th><th class="n">TRL ≥ 7</th><th class="n">Robot TRL</th>
+    </tr></thead><tbody>${data.buildings.map((b) => `<tr>
+      <td><code>${b.id}</code></td>
+      <td>${b.name}</td>
+      <td class="n">${fmt.n(b.facility.area_m2)}</td>
+      <td class="n">${fmt.n(b.facility.annual_hours)}</td>
+      <td class="n">${b.step_count}</td>
+      <td class="n">${b.viable_robot_steps_trl7}</td>
+      <td class="n">${b.robot_trl_min}–${b.robot_trl_max}</td>
+    </tr>`).join('')}</tbody>`;
+  </script>
+</body>
+</html>

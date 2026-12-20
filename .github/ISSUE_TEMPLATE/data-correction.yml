@@ -1,0 +1,25 @@
+name: Source or parameter correction
+description: Flag an assumption, equation, or primary source link that should be updated.
+title: "[Data/Assumption]: "
+labels: ["data-correction"]
+body:
+  - type: input
+    id: parameter
+    attributes:
+      label: Case, parameter, or figure
+      placeholder: e.g. "Shimla road km" or "Pit volume assumption"
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Primary official or peer-reviewed source URL
+      placeholder: https://...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What should change and why
+    validations:
+      required: true

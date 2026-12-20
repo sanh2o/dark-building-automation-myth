@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lights-Out Cliff Calculator · Dark-Building Automation Myth</title>
+  <meta name="description" content="Interactive building-level simulator for wages, rent, HVAC/lighting dark credits, TRL viability gates, and Amdahl's Law of Physical Dexterity.">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="mast"><div class="in"></div></header>
+  <main class="wrap">
+    <section class="hero" style="padding-bottom:2px">
+      <div class="kicker">Interactive Building Simulator</div>
+      <h1>Test the lights-out HVAC cliff</h1>
+      <p class="thesis">Dial wages, floor rent, HVAC/lighting credit, minimum robot TRL, and residual exception FTEs — or block a single step below — to watch the dark-mode credit snap off immediately when even one human stays inside.</p>
+    </section>
+
+    <div class="calc">
+      <aside class="side card">
+        <div class="ctl">
+          <label for="sel-b"><span>Facility pack</span></label>
+          <select id="sel-b"></select>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px">
+          <button class="btn ghost" id="btn-real" type="button" style="font-size:12px;padding:5px 9px">Real (TRL≥7, 100% ops)</button>
+          <button class="btn ghost" id="btn-hyp" type="button" style="font-size:12px;padding:5px 9px">Hypothetical (TRL≥6, 0%)</button>
+        </div>
+
+        <details class="grp" open>
+          <summary>Site economics</summary>
+          <div class="ctl">
+            <label for="rng-wage"><span>Direct wage</span><span class="v" id="lbl-wage"></span></label>
+            <input id="rng-wage" type="range" min="5" max="60" step="0.5" value="17.44">
+            <div class="src">US BLS SOC 53-7064 median: $17.44/hr</div>
+          </div>
+          <div class="ctl">
+            <label for="rng-rent"><span>Floor rent</span><span class="v" id="lbl-rent"></span></label>
+            <input id="rng-rent" type="range" min="20" max="300" step="5" value="110">
+          </div>
+          <div class="ctl">
+            <label for="rng-kwh"><span>Electricity</span><span class="v" id="lbl-kwh"></span></label>
+            <input id="rng-kwh" type="range" min="0.04" max="0.40" step="0.01" value="0.12">
+          </div>
+          <div class="ctl">
+            <label for="rng-hvac"><span>Dark HVAC / lighting credit</span><span class="v" id="lbl-hvac"></span></label>
+            <input id="rng-hvac" type="range" min="0" max="80" step="2" value="28">
+            <div class="src">Strictly unlocked ONLY at 0.00 FTE</div>
+          </div>
+        </details>
+
+        <details class="grp" open>
+          <summary>Automation &amp; cliff controls</summary>
+          <div class="ctl">
+            <label for="rng-trl"><span>Min viable robot TRL</span><span class="v" id="lbl-trl"></span></label>
+            <input id="rng-trl" type="range" min="3" max="9" step="1" value="7">
+            <div class="src">Lower TRL allows unproven robots</div>
+          </div>
+          <div class="ctl">
+            <label for="rng-exc"><span>Residual robot FTE scale</span><span class="v" id="lbl-exc"></span></label>
+            <input id="rng-exc" type="range" min="0" max="100" step="5" value="100">
+            <div class="src">100% = pack data · 0% = hypothetical 0-op</div>
+          </div>
+          <div class="ctl">
+            <label for="rng-auto"><span>Amdahl curve cursor</span><span class="v" id="lbl-auto"></span></label>
+            <input id="rng-auto" type="range" min="0" max="100" step="5" value="100">
+            <div class="src">Shows remaining human share &amp; cost floor</div>
+          </div>
+        </details>
+      </aside>
+
+      <section>
+        <div id="cliff-banner"></div>
+        <div class="kpis" id="calc-kpis"></div>
+
+        <div class="grid g2" style="margin-top:14px">
+          <div class="card">
+            <h3 style="margin:0">Annual building cost stack</h3>
+            <div class="small">Capital+maint, labor, energy, floor rent, minus dark credit</div>
+            <div class="legend" id="leg-stack"></div>
+            <div id="chart-stack"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0">Amdahl’s Law &amp; the dark cliff</h3>
+            <div class="small" id="amdahl-sub">Unit cost as steps convert human → robot (most ready first)</div>
+            <div id="chart-amdahl"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="sec-h">
+            <h3 style="margin:0">Step-by-step workflow &amp; override test</h3>
+            <span class="small">Check any step to force human — watch the HVAC credit drop to $0</span>
+          </div>
+          <div class="tbl" style="margin-top:8px">
+            <table id="tbl-steps"></table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer><div class="in"></div></footer>
+
+  <script type="module">
+    import { COL, fmt, renderChrome, svg, text, scale, hover, clear } from './js/kit.js';
+    import { evaluateBuilding, amdahlCurve } from './js/model.js';
+
+    renderChrome({
+      brandMain: 'Dark-Building Myth',
+      brandSub: 'FacilityAtlas',
+      repo: 'https://github.com/sanh2o/dark-building-automation-myth',
+      tabs: [['home', 'index.html', 'Overview'], ['calc', 'calculator.html', 'Calculator'], ['meth', 'methods.html', 'Methods & sources']],
+      active: 'calc',
+      footerHtml: '<span>Building-level workflow &amp; lights-out HVAC credit model</span><span><a href="methods.html">Methods &amp; sources</a></span>',
+    });
+
+    const data = await (await fetch('./data/buildings.json')).json();
+    const selB = document.getElementById('sel-b');
+    data.buildings.forEach((b) => {
+      const o = document.createElement('option');
+      o.value = b.id;
+      o.textContent = `${b.name} (${b.viable_robot_steps_trl7}/${b.step_count} TRL≥7)`;
+      selB.appendChild(o);
+    });
+
+    const rWage = document.getElementById('rng-wage');
+    const rRent = document.getElementById('rng-rent');
+    const rKwh = document.getElementById('rng-kwh');
+    const rHvac = document.getElementById('rng-hvac');
+    const rTrl = document.getElementById('rng-trl');
+    const rExc = document.getElementById('rng-exc');
+    const rAuto = document.getElementById('rng-auto');
+    const forcedHuman = new Set();
+
+    // Hydrate from URL params
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('b') && data.buildings.some((b) => b.id === qs.get('b'))) selB.value = qs.get('b');
+    else selB.value = 'parcel_crossdock';
+    if (qs.get('wage')) rWage.value = qs.get('wage');
+    if (qs.get('rent')) rRent.value = qs.get('rent');
+    if (qs.get('kwh')) rKwh.value = qs.get('kwh');
+    if (qs.get('hvac')) rHvac.value = qs.get('hvac');
+    if (qs.get('trl')) rTrl.value = qs.get('trl');
+    if (qs.get('exc')) rExc.value = qs.get('exc');
+    if (qs.get('auto')) rAuto.value = qs.get('auto');
+
+    function getOverrides() {
+      return {
+        wagePerHr: +rWage.value,
+        rentPerM2Yr: +rRent.value,
+        energyUsdPerKwh: +rKwh.value,
+        hvacCreditPerM2Yr: +rHvac.value,
+        minTrl: +rTrl.value,
+        exceptionScale: +rExc.value / 100,
+        forcedHumanStepIds: [...forcedHuman],
+      };
+    }
+
+    function renderStack(res) {
+      document.getElementById('leg-stack').innerHTML = `
+        <span><i style="background:${COL.indigo}"></i>Capex + maint</span>
+        <span><i style="background:${COL.terra}"></i>Labor</span>
+        <span><i style="background:${COL.ochre}"></i>Energy</span>
+        <span><i style="background:${COL.line2}"></i>Floor rent</span>
+        <span><i style="background:${COL.sage}"></i>Dark credit</span>
+      `;
+      const host = clear(document.getElementById('chart-stack'));
+      const modes = [['Human', res.human], ['Hybrid', res.hybrid], ['Attempted Dark', res.dark]];
+      const mx = Math.max(1, ...modes.map(([, m]) => m.annualGrossCost));
+      const W = 460, left = 104, right = 74, rowH = 52, top = 12, H = top + modes.length * rowH + 14;
+      const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
+      const x = scale(0, mx * 1.12, left, W - right);
+
+      modes.forEach(([label, m], i) => {
+        const y = top + i * rowH;
+        text(s, left - 8, y + 20, label, { 'text-anchor': 'end', 'font-weight': 600 });
+        let cur = 0;
+        const segs = [
+          ['Capital+maint', m.annualCapital, COL.indigo],
+          ['Labor', m.annualLabor, COL.terra],
+          ['Energy', m.annualEnergy, COL.ochre],
+          ['Floor rent', m.annualRent, COL.line2],
+        ];
+        segs.forEach(([nm, val, col]) => {
+          const w = x(cur + val) - x(cur);
+          if (w > 0.5) {
+            const rect = svg('rect', { x: x(cur), y: y + 6, width: w, height: 22, fill: col }, s);
+            hover(rect, `<b>${label} · ${nm}</b><br>${fmt.usd(val)} / yr`);
+          }
+          cur += val;
+        });
+        if (m.darkHvacCredit > 0) {
+          const cw = x(m.darkHvacCredit) - left;
+          const crect = svg('rect', { x: left, y: y + 31, width: Math.max(3, cw), height: 7, rx: 2, fill: COL.sage }, s);
+          hover(crect, `<b>Dark-mode HVAC/lighting credit</b><br>−${fmt.usd(m.darkHvacCredit)} / yr (0 FTE unlocked!)`);
+          text(s, left + Math.max(3, cw) + 5, y + 38, `−${fmt.usd(m.darkHvacCredit / 1000, 0)}k credit`, { class: 'lbl', fill: COL.sage });
+        }
+        text(s, x(cur) + 6, y + 21, `${fmt.usd(m.annualNetCost / 1000, 0)}k`, { class: 'lbl' });
+      });
+      host.appendChild(s);
+    }
+
+    function renderAmdahl(b, ov) {
+      const host = clear(document.getElementById('chart-amdahl'));
+      const pts = amdahlCurve(b, ov, data.defaults);
+      const fracCursor = +rAuto.value / 100;
+      const idx = Math.min(pts.length - 1, Math.round(fracCursor * (pts.length - 1)));
+      const cur = pts[idx];
+      document.getElementById('amdahl-sub').textContent =
+        `Cursor: ${Math.round(cur.automationFraction * 100)}% automated · ${Math.round(cur.humanStepShare * 100)}% human steps · ${fmt.usd(cur.costPerUnit, 2)}/${b.unit} · ${cur.isDarkMode ? 'DARK UNLOCKED' : `${fmt.n(cur.totalOperators, 2)} FTE`}`;
+
+      const W = 460, H = 196, ml = 50, mr = 18, mt = 14, mb = 30;
+      const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
+      const mxY = Math.max(0.01, ...pts.map((p) => p.costPerUnit)) * 1.15;
+      const x = scale(0, 1, ml, W - mr);
+      const y = scale(0, mxY, H - mb, mt);
+
+      for (let i = 0; i <= 4; i += 1) {
+        const v = (mxY / 4) * i;
+        svg('line', { x1: ml, x2: W - mr, y1: y(v), y2: y(v), stroke: COL.line, 'stroke-dasharray': '2 3' }, s);
+        text(s, ml - 6, y(v) + 4, fmt.usd(v, mxY < 1 ? 2 : 1), { 'text-anchor': 'end', class: 'lbl', fill: COL.muted });
+      }
+      [0, 0.25, 0.5, 0.75, 1].forEach((f) => {
+        text(s, x(f), H - 10, `${Math.round(f * 100)}%`, { 'text-anchor': 'middle', class: 'lbl', fill: COL.muted });
+      });
+
+      const dStr = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.automationFraction).toFixed(1)},${y(p.costPerUnit).toFixed(1)}`).join(' ');
+      svg('path', { d: dStr, fill: 'none', stroke: COL.teal, 'stroke-width': 2.5 }, s);
+
+      // Highlight dark-mode cliff point if last point unlocks
+      pts.forEach((p) => {
+        const dot = svg('circle', {
+          cx: x(p.automationFraction), cy: y(p.costPerUnit),
+          r: p.isDarkMode ? 5.5 : 3.2,
+          fill: p.isDarkMode ? COL.sage : (p.k === cur.k ? COL.terra : COL.teal),
+          stroke: '#fff', 'stroke-width': 1.2,
+        }, s);
+        hover(dot, `<b>${p.stepConverted}</b><br>`
+          + `Automated: ${Math.round(p.automationFraction * 100)}% (${p.k}/${p.n})<br>`
+          + `Amdahl speedup cap: ${fmt.n(p.amdahlSpeedup, 2)}×<br>`
+          + `Unit cost: ${fmt.usd(p.costPerUnit, 2)}/${b.unit}<br>`
+          + `Operators: ${fmt.n(p.totalOperators, 2)} FTE · Credit: ${fmt.usd(p.darkHvacCredit)}`);
+      });
+
+      // Vertical cursor line
+      svg('line', { x1: x(cur.automationFraction), x2: x(cur.automationFraction), y1: mt, y2: H - mb, stroke: COL.terra, 'stroke-dasharray': '3 2', 'stroke-width': 1.4 }, s);
+      host.appendChild(s);
+    }
+
+    function render() {
+      const b = data.buildings.find((x) => x.id === selB.value) || data.buildings[0];
+      const ov = getOverrides();
+
+      document.getElementById('lbl-wage').textContent = `$${ov.wagePerHr.toFixed(2)}/hr`;
+      document.getElementById('lbl-rent').textContent = `$${ov.rentPerM2Yr}/m²·yr`;
+      document.getElementById('lbl-kwh').textContent = `$${ov.energyUsdPerKwh.toFixed(2)}/kWh`;
+      document.getElementById('lbl-hvac').textContent = `$${ov.hvacCreditPerM2Yr}/m²·yr`;
+      document.getElementById('lbl-trl').textContent = `TRL ≥ ${ov.minTrl}`;
+      document.getElementById('lbl-exc').textContent = `${Math.round(ov.exceptionScale * 100)}%`;
+      document.getElementById('lbl-auto').textContent = `${rAuto.value}%`;
+
+      history.replaceState(null, '', `?${new URLSearchParams({
+        b: b.id, wage: ov.wagePerHr, rent: ov.rentPerM2Yr, kwh: ov.energyUsdPerKwh,
+        hvac: ov.hvacCreditPerM2Yr, trl: ov.minTrl, exc: Math.round(ov.exceptionScale * 100), auto: rAuto.value,
+      }).toString()}`);
+
+      const res = evaluateBuilding(b, ov, data.defaults);
+      const d = res.dark;
+
+      document.getElementById('cliff-banner').innerHTML = d.isDarkMode
+        ? `<div class="callout teal" style="max-width:none;margin:0 0 12px"><b>LIGHTS-OUT UNLOCKED (0.00 FTE):</b> Every step ran zero-operator robotics, unlocking <b>${fmt.usd(d.darkHvacCredit)}/yr</b> in comfort HVAC &amp; task lighting credits. Try checking even <b>one</b> step below to watch it snap to $0.</div>`
+        : `<div class="callout terra" style="max-width:none;margin:0 0 12px"><b>DARK MODE BLOCKED — HVAC CREDIT = $0:</b> ${d.blockedRobotSteps > 0 ? `${d.blockedRobotSteps} of ${res.stepCount} steps failed TRL ≥ ${ov.minTrl} (or manual override)` : 'All steps met TRL, but residual exception/tech staff remain'} — leaving <b>${fmt.n(d.totalOperators, 2)} FTE</b> inside and forfeiting <b>${fmt.usd(d.potentialHvacCredit)}/yr</b>.</div>`;
+
+      document.getElementById('calc-kpis').innerHTML = `
+        <div class="kpi"><b>${fmt.usd(res.human.costPerUnit, 2)}</b><span>Human / ${b.unit} (${fmt.n(res.human.bottleneckRatePerHr)}/hr)</span></div>
+        <div class="kpi good"><b>${fmt.usd(res.hybrid.costPerUnit, 2)}</b><span>Hybrid / ${b.unit} (${fmt.n(res.hybrid.bottleneckRatePerHr)}/hr)</span></div>
+        <div class="kpi ${d.costPerUnit <= res.hybrid.costPerUnit ? 'good' : 'warn'}"><b>${fmt.usd(d.costPerUnit, 2)}</b><span>Dark / ${b.unit} (${fmt.n(d.bottleneckRatePerHr)}/hr)</span></div>
+        <div class="kpi ${d.isDarkMode ? 'good' : 'bad'}"><b>${fmt.n(d.totalOperators, 2)} FTE</b><span>Dark operators (${d.activeOperatorSteps} lit steps)</span></div>
+        <div class="kpi ${d.isDarkMode ? 'good' : 'bad'}"><b>${fmt.usd(d.darkHvacCredit)}</b><span>HVAC credit / yr (pot. ${fmt.usd(d.potentialHvacCredit / 1000, 0)}k)</span></div>
+      `;
+
+      renderStack(res);
+      renderAmdahl(b, ov);
+
+      document.getElementById('tbl-steps').innerHTML = `<thead><tr>
+        <th>Force Human</th><th>Step</th><th>Phase</th><th>Dark choice</th>
+        <th class="n">Robot TRL</th><th class="n">Rate (/hr)</th><th class="n">FTE</th><th class="n">Capex</th>
+      </tr></thead><tbody>${d.steps.map((st) => `<tr>
+        <td style="text-align:center"><input type="checkbox" data-step="${st.id}" ${forcedHuman.has(st.id) ? 'checked' : ''} aria-label="Force human for ${st.name}"></td>
+        <td><b>${st.name}</b><br><span class="small">${st.reason}${st.isBatch ? ' · batch overhead' : ''}</span></td>
+        <td>${st.phase}</td>
+        <td><span class="chip ${st.choice === 'robot' ? 'good' : (st.choice === 'hybrid' ? 'info' : 'bad')}">${st.choice}</span></td>
+        <td class="n">${st.robotTrl}</td>
+        <td class="n">${st.rate == null ? 'batch' : fmt.n(st.rate, 0)}</td>
+        <td class="n">${fmt.n(st.operators, 2)}</td>
+        <td class="n">${fmt.usd(st.capex)}</td>
+      </tr>`).join('')}</tbody>`;
+
+      document.querySelectorAll('input[data-step]').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          const id = e.target.getAttribute('data-step');
+          if (e.target.checked) forcedHuman.add(id);
+          else forcedHuman.delete(id);
+          render();
+        });
+      });
+    }
+
+    selB.addEventListener('change', () => { forcedHuman.clear(); render(); });
+    [rWage, rRent, rKwh, rHvac, rTrl, rExc, rAuto].forEach((el) => el.addEventListener('input', render));
+    document.getElementById('btn-real').addEventListener('click', () => { rTrl.value = 7; rExc.value = 100; forcedHuman.clear(); render(); });
+    document.getElementById('btn-hyp').addEventListener('click', () => { rTrl.value = 6; rExc.value = 0; forcedHuman.clear(); render(); });
+
+    render();
+  </script>
+</body>
+</html>
